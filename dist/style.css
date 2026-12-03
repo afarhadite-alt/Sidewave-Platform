@@ -59,6 +59,7 @@ small { color: var(--muted); font-size: .78rem; }
 .search-form input { width: 100%; padding: 9px 0; min-width: 0; border: 0; background: transparent; font-size: .87rem; }
 main { max-width: 1480px; margin: 0 auto; padding: 24px clamp(18px,3.1vw,40px) 45px; }
 main:focus { outline: none; }
+.site-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1480px; margin: 0 auto; padding: 14px clamp(18px,3.1vw,40px) 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: .78rem; }
 .has-player main, .has-player .sidebar { padding-bottom: 108px; }
 .dashboard { display: grid; grid-template-columns: minmax(0,1fr) minmax(245px, .39fr); gap: 20px; align-items: start; }
 .stack { display: grid; gap: 13px; align-content: start; }
