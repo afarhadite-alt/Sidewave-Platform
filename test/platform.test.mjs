@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import test, { after, before } from 'node:test';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
-import sharp from 'sharp';
 import Stripe from 'stripe';
 import { createApp } from '../server.mjs';
 import { canPlay, plans, tracks } from '../dist/content.js';
@@ -72,7 +70,7 @@ test('the three tiers and audio entitlements use the product catalog', () => {
   assert.equal(canPlay({ plan: 'free', unlocked: [tracks[1].id] }, tracks[1]), true);
 });
 
-test('signed-in users share real posts and photos with approved connections', async t => {
+test('signed-in users share posts, connect, and manage liked tracks', async t => {
   const { browser } = await serverFor(t);
   const guest = browser();
   const author = asUser(browser, await guest('/api/signup', { name: 'Test Author', username: 'test_author', password }));
@@ -82,33 +80,18 @@ test('signed-in users share real posts and photos with approved connections', as
   await author('/api/posts', { text: 'Origin check' }, 403, { Origin: 'https://example.invalid' });
 
   const entry = await (await author('/api/posts', { text: 'A note to the community.' }, 201)).json();
-  const added = new FormData();
-  added.append('photo', new Blob([await readFile(new URL('../dist/media/lake.jpg', import.meta.url))], { type: 'image/jpeg' }), 'lake.jpg');
-  added.append('caption', 'Lakeside');
-  const photo = await (await author('/api/photos', added, 201)).json();
-  const original = await guest('/api/photo/' + photo.id);
-  assert.equal(original.headers.get('content-type'), 'image/jpeg');
-  assert.equal((await sharp(Buffer.from(await original.arrayBuffer())).metadata()).exif, undefined);
   assert.equal((await (await guest('/api/feed?kind=post')).json()).items[0].id, entry.id);
 
   await author('/api/settings', { name: 'Test Author', bio: 'A private profile bio.', visibility: 'private' });
   assert.equal((await (await viewer('/api/member/test_author')).json()).member.bio, null);
   assert.deepEqual((await (await viewer('/api/feed?kind=post')).json()).items, []);
-  await viewer('/api/photo/' + photo.id, undefined, 404);
   await viewer('/api/connect', { username: 'test_author', action: 'request' });
-  await guest('/api/photo/' + photo.id, undefined, 404);
   await author('/api/connect', { username: 'test_viewer', action: 'approve' });
   assert.equal((await (await viewer('/api/member/test_author')).json()).member.bio, 'A private profile bio.');
-  assert.equal((await (await viewer('/api/feed?kind=photo')).json()).items[0].text, 'Lakeside');
-  await viewer('/api/photo/' + photo.id);
-  await viewer('/api/favorites', { id: photo.id, saved: true });
-  assert.equal((await (await viewer('/api/feed?kind=photo&saved=1')).json()).items[0].id, photo.id);
-  await viewer('/api/remove', { id: photo.id }, 404);
+  await viewer('/api/favorites', { id: 'night-transit', saved: true });
+  assert.equal((await (await viewer('/api/session')).json()).account.favorites.includes('night-transit'), true);
+  await viewer('/api/remove', { id: 'night-transit' }, 404);
   await author('/api/connect', { username: 'test_viewer', action: 'remove' });
-  assert.deepEqual((await (await viewer('/api/feed?kind=photo&saved=1')).json()).items, []);
-  await viewer('/api/photo/' + photo.id, undefined, 404);
-  await author('/api/remove', { id: photo.id });
-  await author('/api/photo/' + photo.id, undefined, 404);
 
   const preview = await guest('/api/audio/night-transit', undefined, 206, range);
   assert.equal((await preview.arrayBuffer()).byteLength, 256);

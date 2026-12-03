@@ -1,10 +1,10 @@
-import { canPlay, collection, creditPacks, eligible, features, plans, tracks } from './content.js';
+import { canPlay, creditPacks, eligible, features, plans, tracks } from './content.js';
 
 const icons = {
   logo: '<path d="M3 15c2.1 0 2.1-6 4.4-6 2.4 0 2.1 8 4.6 8s2.4-10 4.6-10c2 0 2.1 6 4.4 6"/>',
   home: '<path d="m3 10 9-7 9 7v10H3zm6 10v-7h6v7"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3 21v-2c0-3 2-5 5-5h2c3 0 5 2 5 5v2m2-16a3 3 0 0 1 0 6m1 3c2 0 3 2 3 5"/>',
-  photo: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 17-6-6-8 9"/>',
+  library: '<path d="M4 3v18M8 3v18M12 8l8-2v12l-8 2z"/>',
   music: '<path d="M9 17V6l11-2v11"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/>',
   settings: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="currentColor"/><circle cx="15" cy="17" r="2.5" fill="currentColor"/>',
   credit: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-14 5h3"/>',
@@ -35,14 +35,13 @@ const toast = document.querySelector('#toast');
 const price = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
 const dateLabel = input => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(input));
 const clock = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
-const names = { home: 'Home', community: 'Commons', photos: 'Stillroom', music: 'Lowline', account: 'Settings', billing: 'Membership', member: 'Profile', search: 'Search' };
+const names = { home: 'Home', music: 'Browse', library: 'Your Library', account: 'Settings', billing: 'Premium', member: 'Profile', search: 'Search' };
 const userRoute = username => 'member/' + esc(username);
 
-const state = { account: null, payments: false, connecting: true, failure: '', data: null, error: '', current: null, search: '', photoMode: 'all' };
+const state = { account: null, payments: false, connecting: true, failure: '', data: null, error: '', current: null, search: '' };
 let epoch = 0;
 let busy = false;
 let hideToast;
-let photoObjectUrl;
 let checkoutAttempt;
 const currentRoute = () => location.hash.slice(1) || 'home';
 const page = () => currentRoute().split('/')[0];
@@ -92,7 +91,7 @@ function nav(label, route, glyph) {
 function render() {
   const focusedAction = layout.contains(document.activeElement) && document.activeElement.dataset.action;
   const route = page();
-  const pages = { home, community, photos, music, billing, account, member, search };
+  const pages = { home, music, library, billing, account, member, search };
   const body = state.connecting ? '<section class="panel"><p role="status">Connecting to Soundcraft…</p></section>'
     : state.failure ? '<section class="panel"><h1>Connection unavailable</h1><p>' + esc(state.failure) + '</p>' + button('Retry', 'retry', 'primary') + '</section>'
     : state.error ? '<section class="panel"><h1>' + (names[route] || 'Soundcraft') + '</h1><p>' + esc(state.error) + '</p>' + button('Retry', 'refresh') + '</section>'
@@ -103,13 +102,13 @@ function render() {
       <nav aria-label="Main navigation">
         ${nav('Home', 'home', 'home')}
         <div class="nav-label">Discover</div>
-        ${nav('Commons', 'community', 'people')}${nav('Stillroom', 'photos', 'photo')}${nav('Lowline', 'music', 'music')}
+        ${nav('Browse', 'music', 'music')}${nav('Search', 'search', 'search')}${nav('Your Library', 'library', 'library')}
         <div class="nav-label">Account</div>
         ${nav('Membership', 'billing', 'credit')}${nav('Settings', 'account', 'settings')}
       </nav>
       <div class="sidebar-bottom">${state.account
         ? '<a href="#' + userRoute(state.account.username) + '" class="profile-link">' + avatar(state.account.name) + '<span><strong>' + esc(state.account.name) + '</strong><small>@' + esc(state.account.username) + '</small></span></a>'
-        : '<p>Join Soundcraft to start posting, saving photos, and connecting with members.</p>' + button('Create account', 'signup', 'primary wide')}</div>
+        : '<p>Join Soundcraft to save tracks and build your library.</p>' + button('Create account', 'signup', 'primary wide')}</div>
     </aside>
     <div class="main-shell">
       <header class="topbar">
@@ -140,27 +139,25 @@ function titleRow(title, action = '') {
 }
 
 function home() {
-  return `<div class="dashboard">
-    <div class="stack gap">
-      ${featured()}
-      <section>${titleRow('From the community', link('Open Commons', 'community', 'text'))}
-        ${state.data?.feed?.items.length ? state.data.feed.items.slice(0, 2).map(post).join('') :
-          `<article class="panel empty"><div class="feature-icon lilac">${icon('people')}</div><div><h3>Start a conversation</h3><p>Share something with the Soundcraft community.</p></div>${link('Open feed', 'community', 'secondary')}</article>`}
-      </section>
-      <section>${titleRow('Field Notes', link('Open Stillroom', 'photos', 'text'))}<div class="photo-grid small-grid">${collection.map(photo => photoCard(photo, true)).join('')}</div></section>
-    </div>
-    <aside class="stack gap right-rail">
-      <section class="panel tight">
-        ${titleRow('In rotation', link('All tracks', 'music', 'text'))}
-        ${tracks.map(track => trackRow(track, true)).join('')}
-      </section>
-      <section class="panel explorer">
-        <h2>Explore Soundcraft</h2>
-        <a href="#community"><span class="feature-icon lilac">${icon('people')}</span><span><strong>Commons</strong><small>Posts and member profiles</small></span></a>
-        <a href="#photos"><span class="feature-icon sage">${icon('photo')}</span><span><strong>Stillroom</strong><small>Photos and collections</small></span></a>
-        <a href="#music"><span class="feature-icon peach">${icon('music')}</span><span><strong>Lowline</strong><small>Original tracks and previews</small></span></a>
-      </section>
-    </aside></div>`;
+  return `<div class="music-home">
+    ${featured()}
+    ${titleRow('Made for you', link('Browse all', 'music', 'text'))}
+    <div class="track-grid">${tracks.map(trackCard).join('')}</div>
+    ${titleRow('Recently played', '')}
+    <section class="track-list panel">${tracks.map(track => trackRow(track)).join('')}</section>
+  </div>`;
+}
+
+function trackCard(track) {
+  const saved = state.account?.favorites.includes(track.id);
+  return `<article class="track-card">
+    <button class="track-cover" type="button" data-action="play/${track.id}" aria-label="Play ${esc(track.title)}">
+      <img src="/media/${track.artwork}.jpg" alt="${esc(track.album)} artwork">
+      <span class="cover-play">${icon('play')}</span>
+    </button>
+    <div class="track-card-copy"><div><strong>${esc(track.title)}</strong><small>${esc(track.artist)}</small></div>
+      ${button(icon('heart'), 'track-favorite/' + track.id, 'icon quiet' + (saved ? ' saved' : ''), '', 'aria-label="' + (saved ? 'Remove from liked songs' : 'Save to liked songs') + '" aria-pressed="' + Boolean(saved) + '"')}</div>
+  </article>`;
 }
 
 function post(item) {
@@ -184,29 +181,6 @@ function community() {
     + (state.data?.feed?.next ? button('Load more posts', 'more', 'secondary') : '') + '</div>';
 }
 
-function photoCard(item, editorial = false) {
-  const id = editorial ? 'field-' + item.id : item.id;
-  const src = editorial ? '/media/' + item.id + '.jpg' : '/api/photo/' + id;
-  const saved = state.account?.favorites.includes(id);
-  const caption = editorial ? item.title : item.text;
-  return `<article class="photo-card">
-    <button type="button" class="photo-open" data-action="photo/${id}" aria-label="Open ${esc(caption || 'photo')}"><img src="${src}" loading="lazy" alt="${esc(editorial ? item.alt : caption || 'Member photo')}"></button>
-    <div class="photo-meta"><div><strong>${esc(caption || 'Untitled')}</strong><small>${editorial ? 'Field Notes' : '<a href="#' + userRoute(item.author.username) + '">@' + esc(item.author.username) + '</a>'}</small></div>
-    <div class="photo-actions">${button(icon('heart'), 'favorite/' + id, 'icon quiet' + (saved ? ' saved' : ''), '', 'aria-label="' + (saved ? 'Remove favorite' : 'Save photo') + '" aria-pressed="' + Boolean(saved) + '"')}${item.own ? button(icon('more'), 'remove/' + id, 'icon quiet', '', 'aria-label="Manage photo"') : ''}</div></div></article>`;
-}
-
-function photos() {
-  const saved = state.photoMode === 'saved';
-  const items = state.data?.feed?.items ?? [];
-  const field = saved ? collection.filter(photo => state.account?.favorites.includes('field-' + photo.id)) : collection;
-  return heading('Stillroom', 'Photo collections and moments from the community.', button('Share a photo', 'upload', 'primary', 'plus'))
-    + `<div class="tabs">${button('Discover', 'photos/all', saved ? 'plain' : 'selected')}${button('Saved photos', 'photos/saved', saved ? 'selected' : 'plain')}</div>
-    ${field.length ? '<section class="stack"><h2>' + (saved ? 'Saved from Field Notes' : 'Field Notes') + '</h2><div class="photo-grid">' + field.map(photo => photoCard(photo, true)).join('') + '</div></section>' : ''}
-    <section class="section stack"><h2>${saved ? 'Saved from the community' : 'Community photos'}</h2>
-    ${items.length ? '<div class="photo-grid">' + items.map(item => photoCard(item)).join('') + '</div>' : '<p class="empty-note">' + (saved ? 'Save a photo to find it here.' : 'Be the first to share a photo.') + '</p>'}
-    ${state.data?.feed?.next ? button('Load more photos', 'more', 'secondary') : ''}</section>`;
-}
-
 function trackRow(track, compact = false) {
   const access = canPlay(state.account, track);
   const label = access ? 'Play ' + track.title : 'Play ' + track.title + ' preview';
@@ -219,13 +193,22 @@ function trackRow(track, compact = false) {
 }
 
 function music() {
-  return heading('Lowline', 'Original recordings from the Soundcraft catalog.')
-    + featured() + '<section class="panel section"><h2>All tracks</h2>' + tracks.map(track => trackRow(track)).join('') + '</section>'
+  return heading('Browse', 'Explore the Soundcraft catalog.')
+    + '<section class="track-grid browse-grid">' + tracks.map(trackCard).join('') + '</section>'
+    + '<section class="panel section"><h2>All tracks</h2>' + tracks.map(track => trackRow(track)).join('') + '</section>'
     + (state.account && eligible(state.account.plan, 'plus') && state.account.flags.listeningHistory ? '<section class="section panel"><h2>Listening history</h2>' +
       (state.account.history.length ? state.account.history.map(entry => {
         const track = tracks.find(item => item.id === entry.id);
         return track ? '<div class="list-row"><strong>' + track.title + '</strong><small>' + dateLabel(entry.at) + '</small></div>' : '';
       }).join('') : '<p class="muted">Tracks you play appear here.</p>') + '</section>' : '');
+}
+
+function library() {
+  if (!state.account) return heading('Your Library', 'Sign in to save tracks and build playlists.') + '<div class="panel actions">' + button('Create account', 'signup', 'primary') + button('Sign in', 'login', 'secondary') + '</div>';
+  const liked = tracks.filter(track => state.account.favorites.includes(track.id));
+  return heading('Liked Songs', liked.length + ' saved track' + (liked.length === 1 ? '' : 's'))
+    + (liked.length ? '<section class="track-list panel">' + liked.map(track => trackRow(track)).join('') + '</section>'
+      : '<p class="empty-note">Tap the heart on any track to add it here.</p>');
 }
 
 function billing() {
@@ -251,7 +234,7 @@ function billing() {
 
 function account() {
   const me = state.account;
-  if (!me) return heading('Your account', 'Set up your profile and choose who can see your updates.') + '<div class="panel actions">' + button('Create account', 'signup', 'primary') + button('Sign in', 'login', 'secondary') + '</div>';
+  if (!me) return heading('Your account', 'Set up your profile and listening preferences.') + '<div class="panel actions">' + button('Create account', 'signup', 'primary') + button('Sign in', 'login', 'secondary') + '</div>';
   const connections = state.data?.connections ?? [];
   return heading('Settings', 'Manage your profile, connections, and preferences.', button('Sign out', 'logout', 'secondary'))
     + `<div class="settings-grid"><section class="panel"><h2>Profile</h2>
@@ -259,7 +242,7 @@ function account() {
         <label class="field">Display name<input name="name" value="${esc(me.name)}" minlength="2" maxlength="45" required></label>
         <label class="field">Bio<textarea name="bio" rows="2" maxlength="160">${esc(me.bio)}</textarea></label>
         <label class="field">Profile visibility<select name="visibility"><option value="public"${me.visibility === 'public' ? ' selected' : ''}>Public</option><option value="private"${me.visibility === 'private' ? ' selected' : ''}>Approved connections only</option></select></label>
-        <p class="muted">Your username and display name appear in search. The visibility setting applies to your bio, posts, and photos.</p>
+        <p class="muted">Your username and display name appear in profiles. The visibility setting applies to your bio and posts.</p>
         <button class="button primary">Save profile</button>
       </form></section>
       <div class="stack"><section class="panel"><h2>Connections</h2>
@@ -283,22 +266,21 @@ function member() {
     : profile.connection ? button(profile.connection === 'approved' ? 'Disconnect' : 'Cancel request', 'withdraw/' + esc(profile.username), 'secondary')
       : button('Request connection', 'connect/' + esc(profile.username), 'primary', 'plus');
   const entries = state.data.feed?.items ?? [];
-  const pictures = state.data.photos?.items ?? [];
   return `<section class="panel member-header">${avatar(profile.name, 'large')}
     <div><h1>${esc(profile.name)}</h1><p>@${esc(profile.username)} ${profile.visibility === 'private' ? ' · Private profile' : ''}</p>
     ${profile.bio ? '<p>' + esc(profile.bio) + '</p>' : ''}</div>${action}</section>
     ${profile.visible ? '<section class="section stack"><h2>Posts</h2>' + (entries.length ? entries.map(post).join('') : '<p class="muted">No posts yet.</p>') +
-      (state.data.feed.next ? button('Load more posts', 'profile-posts', 'secondary') : '') + '</section><section class="section stack"><h2>Photos</h2>' +
-      (pictures.length ? '<div class="photo-grid">' + pictures.map(item => photoCard(item)).join('') + '</div>' : '<p class="muted">No photos yet.</p>') +
-      (state.data.photos.next ? button('Load more photos', 'profile-photos', 'secondary') : '') + '</section>'
-      : '<section class="panel section empty">' + icon('lock') + '<div><h2>Private profile</h2><p>Request a connection to see this member’s posts and photos.</p></div></section>'}`;
+      (state.data.feed.next ? button('Load more posts', 'profile-posts', 'secondary') : '') + '</section>'
+      : '<section class="panel section empty">' + icon('lock') + '<div><h2>Private profile</h2><p>Request a connection to see this member’s posts.</p></div></section>'}`;
 }
 
 function search() {
-  const results = state.data?.members;
-  return heading('Find members', state.search ? 'Usernames starting with “' + esc(state.search) + '”' : 'Enter a username in the search bar.')
-    + (results?.length ? '<div class="panel">' + results.map(person => '<a class="list-row identity" href="#' + userRoute(person.username) + '">' + avatar(person.name) + '<span><strong>' + esc(person.name) + '</strong><small>@' + esc(person.username) + '</small></span></a>').join('') + '</div>'
-    : '<p class="empty-note">' + (results ? 'No members found.' : 'Search results appear here.') + '</p>');
+  const query = state.search.trim().toLowerCase();
+  const results = query ? tracks.filter(track => [track.title, track.artist, track.album].some(value => value.toLowerCase().includes(query))) : [];
+  return heading('Search', query ? 'Results for “' + esc(state.search) + '”' : 'Search songs, artists, and albums.')
+    + (query ? (results.length ? '<section class="track-grid">' + results.map(trackCard).join('') + '</section><section class="track-list panel">' + results.map(track => trackRow(track)).join('') + '</section>'
+      : '<p class="empty-note">No tracks found.</p>')
+      : '<p class="empty-note">Use the search bar to find a track.</p>');
 }
 
 async function refresh() {
@@ -307,15 +289,14 @@ async function refresh() {
   const route = page();
   let data = {};
   try {
-    if (['home', 'community'].includes(route)) data.feed = await api('feed?kind=post');
-    if (route === 'photos') data.feed = await api('feed?kind=photo' + (state.photoMode === 'saved' ? '&saved=1' : ''));
+    if (route === 'home') data.feed = await api('feed?kind=post');
     if (route === 'billing' && state.account) data = await api('receipts');
     if (route === 'account' && state.account) data = await api('connections');
     if (route === 'search' && state.search) data = await api('members?q=' + encodeURIComponent(state.search));
     if (route === 'member') {
       const username = encodeURIComponent(currentRoute().split('/')[1] ?? '');
       ({ member: data.member } = await api('member/' + username));
-      if (data.member.visible) [data.feed, data.photos] = await Promise.all([api('feed?kind=post&member=' + username), api('feed?kind=photo&member=' + username)]);
+      if (data.member.visible) data.feed = await api('feed?kind=post&member=' + username);
     }
   } catch (error) {
     if (version === epoch) state.error = error.message;
@@ -338,24 +319,6 @@ function auth(mode = 'login') {
     <label class="field">Password<input name="password" type="password" maxlength="128" ${create ? 'minlength="12" autocomplete="new-password" placeholder="At least 12 characters"' : 'autocomplete="current-password"'} required></label>
     <p class="error" data-error role="alert" hidden></p><button class="button primary wide">${create ? 'Create account' : 'Sign in'}</button>
     </form><div class="form-end">${create ? button('Already a member? Sign in', 'login', 'text') : button('New to Soundcraft? Create an account', 'signup', 'text')}</div>`);
-}
-
-function openPhoto(id) {
-  const editorial = collection.find(item => 'field-' + item.id === id);
-  const photo = editorial ?? [...(state.data?.feed?.items ?? []), ...(state.data?.photos?.items ?? [])].find(item => item.id === id);
-  if (!photo) return;
-  modal(esc(editorial ? photo.title : photo.text || 'Photo'), '<img class="full-photo" src="' + (editorial ? '/media/' + photo.id + '.jpg' : '/api/photo/' + id) + '" alt="' + esc(editorial ? photo.alt : photo.text || 'Member photo') + '">');
-}
-
-function uploadDialog() {
-  modal('Share a photo', `<form class="stack" data-form="upload">
-    <label class="field">Photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label>
-    <p class="muted">JPEG, PNG, or WebP, up to 5 MB.</p>
-    <img id="upload-preview" alt="Selected photo" hidden>
-    <label class="field">Caption<textarea name="caption" maxlength="280" rows="2"></textarea></label>
-    <p class="muted">${state.account.visibility === 'private' ? 'Visible to approved connections.' : 'This photo will appear on your public profile.'}</p>
-    <p class="error" data-error role="alert" hidden></p>
-    <button class="button primary">Publish photo</button></form>`);
 }
 
 function drawPlayer() {
@@ -403,9 +366,8 @@ async function loadMore(field = 'feed') {
   const previous = state.data?.[field];
   if (!previous?.next) return;
   const start = epoch;
-  const kind = field === 'photos' || page() === 'photos' ? 'photo' : 'post';
+  const kind = 'post';
   const params = new URLSearchParams({ kind, before: previous.next });
-  if (page() === 'photos' && state.photoMode === 'saved') params.set('saved', '1');
   if (page() === 'member') params.set('member', state.data.member.username);
   const next = await api('feed?' + params);
   if (start === epoch) {
@@ -421,7 +383,6 @@ async function action(name) {
   if (key === 'retry') return init();
   if (key === 'sync-account') { ({ account: state.account } = await api('session')); return refresh(); }
   if (key === 'login' || key === 'signup') return auth(key);
-  if (key === 'photo') return openPhoto(id);
   if (key === 'play') return play(id);
   if (key === 'toggle-audio') return audio.paused ? audio.play() : audio.pause();
   if (key === 'mute') { audio.muted = !audio.muted; return drawPlayer(); }
@@ -430,10 +391,8 @@ async function action(name) {
     const index = tracks.findIndex(track => track.id === state.current.track.id);
     return play(tracks[(index + (key === 'next' ? 1 : -1) + tracks.length) % tracks.length].id);
   }
-  if (key === 'more' || key === 'profile-posts' || key === 'profile-photos') return loadMore(key === 'profile-photos' ? 'photos' : 'feed');
-  if (key === 'photos') { state.photoMode = id; state.data = null; return refresh(); }
+  if (key === 'more' || key === 'profile-posts') return loadMore('feed');
   if (!state.account) return auth();
-  if (key === 'upload') return uploadDialog();
   if (key === 'logout') {
     await api('logout', {});
     state.account = null;
@@ -442,11 +401,12 @@ async function action(name) {
     return refresh();
   }
   if (key === 'flag') ({ account: state.account } = await api('flags', { id, enabled: !state.account.flags[id] }));
-  if (key === 'favorite') {
+  if (key === 'track-favorite') {
+    if (!tracks.some(track => track.id === id)) return;
     const saved = !state.account.favorites.includes(id);
     ({ account: state.account } = await api('favorites', { id, saved }));
-    flash(saved ? 'Photo saved.' : 'Photo removed from favorites.');
-    if (page() !== 'photos' || state.photoMode !== 'saved') return render();
+    flash(saved ? 'Added to liked songs.' : 'Removed from liked songs.');
+    return render();
   }
   if (['connect', 'withdraw', 'approve', 'drop'].includes(key)) {
     await api('connect', { username: id, action: ({ connect: 'request', drop: 'remove' })[key] ?? key });
@@ -496,7 +456,6 @@ async function submit(form) {
   }
   if (kind === 'post') { await api('posts', Object.fromEntries(data)); flash('Post published.'); }
   if (kind === 'settings') { ({ account: state.account } = await api('settings', Object.fromEntries(data))); flash('Profile saved.'); }
-  if (kind === 'upload') { await api('photos', data); dialog.close(); state.photoMode = 'all'; flash('Photo published.'); }
   return refresh();
 }
 
@@ -525,20 +484,6 @@ document.addEventListener('submit', async event => {
   } finally { busy = false; if (submitButton) submitButton.disabled = false; }
 });
 
-dialog.addEventListener('change', event => {
-  if (event.target.name !== 'photo') return;
-  const preview = dialog.querySelector('#upload-preview');
-  if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
-  const file = event.target.files[0];
-  photoObjectUrl = file && file.size <= 5 * 1024 * 1024 ? URL.createObjectURL(file) : null;
-  preview.hidden = !photoObjectUrl;
-  if (photoObjectUrl) preview.src = photoObjectUrl;
-});
-
-dialog.addEventListener('close', () => {
-  if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
-  photoObjectUrl = null;
-});
 player.addEventListener('input', event => {
   if (event.target.id === 'seek' && Number.isFinite(audio.duration)) audio.currentTime = Number(event.target.value);
 });
